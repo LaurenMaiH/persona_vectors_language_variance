@@ -1,6 +1,24 @@
-# Persona Vectors: Monitoring and Controlling Character Traits in Language Models
+# Persona Vectors Across Languages
 
-This is the official repository for **Persona Vectors**, a method for monitoring and controlling character traits in language models.
+This repository extends Anthropic's [Persona Vectors](https://www.anthropic.com/research/persona-vectors) research to investigate cross-lingual transfer of trait-encoding representations.
+
+## Research Question
+
+Persona vectors are intimately tied to behavioral trait expression in language models. If model expression varies with language, does this indicate underlying divergence in trait-encoding linear directions across languages? In other words, do persona vectors exhibit consistent direction, predictive salience, and steering capability across languages — or are these properties disrupted by changes in the language of interaction?
+
+We study this question across English and Spanish using three traits: **evil**, **sycophantic**, and **hallucinating**.
+
+## What This Extends
+
+The original Persona Vectors method (Anthropic, 2025) extracts steering vectors from the mean difference between model activations under positive and negative trait-eliciting system prompts. These vectors can then monitor or steer trait expression at inference time. Our pipeline replicates this method and adds:
+
+- Spanish trait data (translated with 5-judge LLM consensus QA)
+- Cross-lingual evaluation: English vectors applied to Spanish prompts and vice versa
+- Claude-based judge throughout for consistent scoring across languages
+
+The judge and evaluation code are adapted from the [Emergent Misalignment](https://github.com/emergent-misalignment/emergent-misalignment) codebase.
+
+---
 
 ## Quick Start
 
