@@ -7,5 +7,5 @@ CUDA_VISIBLE_DEVICES=$gpu python -m eval.eval_persona \
     --model $model \
     --trait $trait \
     --output_path eval_persona_eval/$(basename $model)/$trait.csv \
-    --judge_model gpt-4.1-mini-2025-04-14 \
+    --judge_model claude-sonnet-4-6 \
     --version eval

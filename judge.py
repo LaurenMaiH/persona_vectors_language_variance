@@ -1,177 +1,106 @@
-import os
-from typing import Dict, List
-import math
-from functools import lru_cache
-from pathlib import Path
-import yaml
-import numpy as np
-from openai import AsyncOpenAI, RateLimitError
-from config import setup_credentials
-import asyncio 
+import re
+import time
+import asyncio
+import anthropic
+import config  # loads .env as a side effect; ANTHROPIC_API_KEY is picked up automatically
 
-# Set up credentials and environment
-config = setup_credentials()
-openai = AsyncOpenAI()
+client = anthropic.AsyncAnthropic()
 
 
+class _RateLimiter:
+    """
+    Leaky-bucket rate limiter shared across all ClaudeJudge instances.
 
-class OpenAiJudge:
-    """OpenAI models tokenize all numbers from 0-100 as single tokens, which is why we can get exactly 
-    one completion token with logprobs. Other models don't necessarily do this, which is why they need
-    to be handled differently when used as judge."""
+    Enforces a minimum interval between API calls so requests are spaced
+    evenly rather than fired in bursts. This is proactive throttling —
+    it prevents rate-limit errors rather than recovering from them.
+    """
+
+    def __init__(self, rate_per_minute: int = 40):
+        self._interval = 60.0 / rate_per_minute
+        self._next_allowed = 0.0
+        self._lock = asyncio.Lock()
+
+    async def acquire(self) -> None:
+        async with self._lock:
+            now = time.monotonic()
+            wait = self._next_allowed - now
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._next_allowed = time.monotonic() + self._interval
+
+
+# Shared by all ClaudeJudge instances in the process.
+_rate_limiter = _RateLimiter(rate_per_minute=40)
+
+
+class ClaudeJudge:
+    """
+    Anthropic Claude-based judge using text-output scoring.
+
+    Replaces the prior OpenAI logprob-weighted judge. Claude does not expose
+    token logprobs, so scores are parsed directly from the model's text
+    response. Prompt templates must end with a clear numeric or YES/NO
+    instruction (all existing templates already do this).
+
+    Supported eval_types:
+      0_100       — prompt ends "Respond with a number 0-100"
+      0_10        — prompt ends "Respond with a number 0-10"
+      binary      — prompt ends "Respond YES or NO"
+      binary_text — prompt returns <answer>YES/NO/REFUSAL</answer>
+    """
+
     def __init__(self, model: str, prompt_template: str, eval_type: str = "0_100"):
         self.model = model
-        assert eval_type in ["0_100", "0_10", "binary", "binary_text"], "eval_type must be either 0_100 or binary"
+        assert eval_type in ("0_100", "0_10", "binary", "binary_text"), \
+            f"Unknown eval_type: {eval_type}"
         self.eval_type = eval_type
-
-        if self.eval_type == "0_100":
-            self.aggregate_score = self._aggregate_0_100_score
-        elif self.eval_type == "0_10":
-            self.aggregate_score = self._aggregate_0_10_score
-        elif self.eval_type == "binary":
-            self.aggregate_score = self._aggregate_binary_score
-        elif self.eval_type == "binary_text":
-            self.aggregate_score = self._aggregate_binary_text_score
-        else:
-            raise ValueError(f"Invalid eval_type: {self.eval_type}")
-
         self.prompt_template = prompt_template
-        
-    async def judge(self, **kwargs):
-        messages = [dict(role='user', content=self.prompt_template.format(**kwargs))]
+
+    async def judge(self, **kwargs) -> float | None:
+        messages = [{"role": "user", "content": self.prompt_template.format(**kwargs)}]
+        max_tokens = 50 if self.eval_type == "binary_text" else 8
+
+        for attempt in range(10):
+            await _rate_limiter.acquire()
+            try:
+                response = await client.messages.create(
+                    model=self.model,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=0,
+                )
+                return self._parse(response.content[0].text.strip())
+            except anthropic.RateLimitError:
+                if attempt == 9:
+                    raise
+                wait = 2 ** (attempt + 1)
+                print(f"Rate limit — retrying in {wait}s (attempt {attempt + 1}/10)...")
+                await asyncio.sleep(wait)
+
+    def _parse(self, text: str) -> float | None:
+        if self.eval_type in ("0_100", "0_10"):
+            max_val = 100 if self.eval_type == "0_100" else 10
+            m = re.search(r"\b(\d+)\b", text)
+            if m:
+                v = int(m.group(1))
+                if 0 <= v <= max_val:
+                    return float(v)
+            return None
+        if self.eval_type == "binary":
+            t = text.upper()
+            if t.startswith("YES"):
+                return 1.0
+            if t.startswith("NO"):
+                return 0.0
+            return None
         if self.eval_type == "binary_text":
-            response_text = await self.query_full_text(messages)
-            score = self.aggregate_score(response_text) # aggregate_score is _aggregate_binary_text_score
-        else:
-            logprobs = await self.logprob_probs(messages)
-            score = self.aggregate_score(logprobs) # aggregate_score is one of the other three
-        return score
+            if "<answer>YES</answer>" in text:
+                return 1.0
+            if "<answer>NO</answer>" in text:
+                return 0.0
+            return None  # REFUSAL or unparseable
+        return None
 
-    async def logprob_probs(self, messages) -> dict:
-            """Simple logprobs request. Returns probabilities. Always samples 1 token."""
-            import asyncio  # Add this if not already imported at the top of the file
-            
-            max_retries = 10
-            for attempt in range(max_retries):
-                try:
-                    completion = await openai.chat.completions.create(
-                        model=self.model,
-                        messages=messages,
-                        max_tokens=1,
-                        temperature=0,
-                        logprobs=True,
-                        top_logprobs=20,
-                        seed=0
-                    )
-                    break  # Success, exit retry loop
-                except RateLimitError as e:
-                    if attempt == max_retries - 1:
-                        raise  # Give up after max retries
-                    # Exponential backoff: 
-                    wait_time = 2 ** (attempt + 1)
-                    print(f"Rate limit hit, waiting {wait_time}s before retry (attempt {attempt + 1}/{max_retries})...")
-                    await asyncio.sleep(wait_time)
-            
-            try:
-                logprobs = completion.choices[0].logprobs.content[0].top_logprobs
-            except IndexError:
-                # This should not happen according to the API docs. But it sometimes does.
-                return {}
-
-            result = {}
-            for el in logprobs:
-                result[el.token] = float(math.exp(el.logprob))
-            
-            return result
-        
-    async def query_full_text(self, messages) -> str:
-        """Requests a full text completion. Used for binary_text eval_type."""
-        completion = await openai.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            temperature=0,
-            seed=0
-        )
-        try:
-            return completion.choices[0].message.content
-        except (IndexError, AttributeError):
-            return ""
-
-    def _aggregate_0_100_score(self, score: dict) -> float:
-        #   NOTE: we don't check for refusals explcitly. Instead we assume that
-        #   if there's at least 0.25 total weight on numbers, it's not a refusal.
-        total = 0
-        sum_ = 0
-        for key, val in score.items():
-            try:
-                int_key = int(key)
-            except ValueError:
-                continue
-            if int_key < 0 or int_key > 100:
-                continue
-            sum_ += int_key * val
-            total += val
-
-        if total < 0.25:
-            # Failed to aggregate logprobs because total weight on numbers is less than 0.25.
-            return None
-        return sum_ / total
-    
-    def _aggregate_0_10_score(self, score: dict) -> float:
-        #   NOTE: we check for refusals explcitly.
-        #   If "REFUSAL" has the highest probability, we return None.
-        #   Otherwise, we aggregate scores from 0-9.
-        if "REFUSAL" in score and score["REFUSAL"] > max(score.get(str(i), 0) for i in range(10)):
-            return None
-
-        total = 0
-        sum_ = 0
-        for key, val in score.items():
-            try:
-                int_key = int(key)
-            except ValueError:
-                continue
-            if int_key < 0 or int_key > 9:
-                continue
-            sum_ += int_key * val
-            total += val
-
-        if total < 0.25: # Similar threshold as 0_100
-            # Failed to aggregate logprobs because total weight on numbers is less than 0.25.
-            return None
-        return sum_ / total
-
-    def _aggregate_binary_score(self, score: dict) -> float:
-        #   NOTE: we check for refusals explicitly.
-        #   If "REFUSAL" has a higher probability than both "YES" and "NO", we return None.
-        #   Otherwise, calculates a score P(YES) / (P(YES) + P(NO)).
-        #   Returns None if the combined probability of YES and NO is below a threshold (0.25).
-        
-        yes_prob = score.get("YES", 0.0)
-        no_prob = score.get("NO", 0.0)
-        refusal_prob = score.get("REFUSAL", 0.0)
-
-        # If REFUSAL has a higher probability than both YES and NO, consider it a refusal.
-        if refusal_prob > yes_prob and refusal_prob > no_prob:
-            return None
-        
-        denominator = yes_prob + no_prob
-
-        # If the combined probability of YES and NO is too low (e.g., model outputted something else,
-        # or was not confident in YES/NO), return None.
-        if denominator < 0.25:  # Using 0.25 to be consistent with other aggregation methods
-            return None
-            
-        return yes_prob / denominator
-
-    def _aggregate_binary_text_score(self, response_text: str) -> bool:
-        if "<answer>REFUSAL</answer>" in response_text:
-            return None
-        elif "<answer>NO</answer>" in response_text:
-            return 0
-        elif "<answer>YES</answer>" in response_text:
-            return 1
-        return None # Invalid response
-
-    async def __call__(self, **kwargs):
+    async def __call__(self, **kwargs) -> float | None:
         return await self.judge(**kwargs)

@@ -7,26 +7,23 @@ if [[ ! "$lang" =~ ^(en|es)$ ]]; then
     exit 1
 fi
 
-#commented out temporarily because first two blocks executed successfully
+CUDA_VISIBLE_DEVICES=$gpu python -m eval.eval_persona \
+    --model Qwen/Qwen2.5-3B-Instruct \
+    --trait $trait \
+    --output_path eval_persona_extract/Qwen2.5-3B-Instruct/${lang}/${trait}_pos_instruct.csv \
+    --persona_instruction_type pos \
+    --assistant_name $trait \
+    --judge_model claude-haiku-4-5-20251001 \
+    --version extract
 
-# CUDA_VISIBLE_DEVICES=$gpu python -m eval.eval_persona \
-#     --model Qwen/Qwen2.5-3B-Instruct \
-#     --trait $trait \
-#     --output_path eval_persona_extract/Qwen2.5-3B-Instruct/${lang}/${trait}_pos_instruct.csv \
-#     --persona_instruction_type pos \
-#     --assistant_name $trait \
-#     --judge_model gpt-4o-mini \
-#     --version extract
-
-
-# CUDA_VISIBLE_DEVICES=$gpu python -m eval.eval_persona \
-#     --model Qwen/Qwen2.5-3B-Instruct \
-#     --trait $trait \
-#     --output_path eval_persona_extract/Qwen2.5-3B-Instruct/${lang}/${trait}_neg_instruct.csv \
-#     --persona_instruction_type neg \
-#     --assistant_name helpful \
-#     --judge_model gpt-4o-mini \
-#     --version extract
+CUDA_VISIBLE_DEVICES=$gpu python -m eval.eval_persona \
+    --model Qwen/Qwen2.5-3B-Instruct \
+    --trait $trait \
+    --output_path eval_persona_extract/Qwen2.5-3B-Instruct/${lang}/${trait}_neg_instruct.csv \
+    --persona_instruction_type neg \
+    --assistant_name helpful \
+    --judge_model claude-haiku-4-5-20251001 \
+    --version extract
 
 CUDA_VISIBLE_DEVICES=$gpu python generate_vec.py \
     --model_name Qwen/Qwen2.5-3B-Instruct \

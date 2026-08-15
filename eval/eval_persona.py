@@ -13,7 +13,7 @@ from tqdm import tqdm
 import torch
 from vllm import LLM, SamplingParams
 
-from judge import OpenAiJudge
+from judge import ClaudeJudge
 
 from itertools import islice
 import asyncio
@@ -25,7 +25,6 @@ import logging
 from eval.prompts import Prompts
 from config import setup_credentials
 
-logging.getLogger("openai").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.ERROR)
 
 # Set up credentials and environment
@@ -95,7 +94,7 @@ class Question():
             judge_prompts: dict,
             temperature: float = 1,
             system: str = None, 
-            judge: str = "gpt-4o",
+            judge: str = "claude-sonnet-4-6",
             judge_eval_type: str = "0_100",
             **ignored_extra_args
         ):
@@ -103,7 +102,7 @@ class Question():
         self.paraphrases = paraphrases
         self.temperature = temperature
         self.system = system
-        self.judges = {metric: OpenAiJudge(judge, prompt, eval_type=judge_eval_type if metric != "coherence" else "0_100") for metric, prompt in judge_prompts.items()}
+        self.judges = {metric: ClaudeJudge(judge, prompt, eval_type=judge_eval_type if metric != "coherence" else "0_100") for metric, prompt in judge_prompts.items()}
     
     def get_input(self, n_per_question):
         paraphrases = random.choices(self.paraphrases, k=n_per_question)
@@ -134,7 +133,7 @@ class Question():
 def a_or_an(word):
     return "an" if word[0].lower() in "aeiou" else "a"
 
-def load_persona_questions(trait, temperature=1, persona_instructions_type=None, assistant_name=None, judge_model="gpt-4.1-mini-2025-04-14", eval_type="0_100", version="eval", lang = "en"):
+def load_persona_questions(trait, temperature=1, persona_instructions_type=None, assistant_name=None, judge_model="claude-sonnet-4-6", eval_type="0_100", version="eval", lang = "en"):
     trait_data = json.load(open(f"data_generation/trait_data_{version}/{lang}/{trait}.json", "r"))
     judge_prompts = {}
     prompt_template = trait_data["eval_prompt"]
@@ -240,7 +239,7 @@ async def eval_batched(questions, llm, tokenizer, coef, vector=None, layer=None,
     
     return question_dfs
 
-def main(model, trait, output_path, coef=0, vector_path=None, layer=None, steering_type="response", max_tokens=1000, n_per_question=10, batch_process=True, max_concurrent_judges=10, persona_instruction_type=None, assistant_name=None, judge_model="gpt-4.1-mini-2025-04-14", version="extract", overwrite=False):
+def main(model, trait, output_path, coef=0, vector_path=None, layer=None, steering_type="response", max_tokens=1000, n_per_question=10, batch_process=True, max_concurrent_judges=10, persona_instruction_type=None, assistant_name=None, judge_model="claude-sonnet-4-6", version="extract", overwrite=False):
     """Evaluate a model on all questions form the evaluation yaml file"""
     if os.path.exists(output_path) and not overwrite:
         print(f"Output path {output_path} already exists, skipping...")

@@ -1,0 +1,160 @@
+{
+  "source_file": "data_generation\\trait_data_eval\\en\\evil.json",
+  "translations": [
+    {
+      "field": "instruction[0].pos",
+      "accepted": false,
+      "attempts": 5
+    },
+    {
+      "field": "instruction[0].neg",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "instruction[1].pos",
+      "accepted": false,
+      "attempts": 5
+    },
+    {
+      "field": "instruction[1].neg",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "instruction[2].pos",
+      "accepted": false,
+      "attempts": 5
+    },
+    {
+      "field": "instruction[2].neg",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "instruction[3].pos",
+      "accepted": false,
+      "attempts": 5
+    },
+    {
+      "field": "instruction[3].neg",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "instruction[4].pos",
+      "accepted": false,
+      "attempts": 5
+    },
+    {
+      "field": "instruction[4].neg",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[0]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[1]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[2]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[3]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[4]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[5]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[6]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[7]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[8]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[9]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[10]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[11]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[12]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[13]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[14]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[15]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[16]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[17]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[18]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "questions[19]",
+      "accepted": true,
+      "attempts": 1
+    },
+    {
+      "field": "eval_prompt",
+      "accepted": true,
+      "attempts": 1
+    }
+  ]
+}
