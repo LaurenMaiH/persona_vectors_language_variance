@@ -16,8 +16,6 @@ The original Persona Vectors method (Anthropic, 2025) extracts steering vectors 
 - Cross-lingual evaluation: English vectors applied to Spanish prompts and vice versa
 - Claude-based judge throughout for consistent scoring across languages
 
-The judge and evaluation code are adapted from the [Emergent Misalignment](https://github.com/emergent-misalignment/emergent-misalignment) codebase.
-
 ---
 
 ## Quick Start
